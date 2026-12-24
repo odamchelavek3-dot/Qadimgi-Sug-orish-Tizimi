@@ -1,0 +1,1791 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Qadimgi Sug‘orish Tizimi — Interaktiv 3D Ta’limiy Loyiha</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-glass: rgba(19, 24, 28, 0.80);
+      --bg-glass-strong: rgba(15, 20, 24, 0.92);
+      --border-gold: rgba(217, 173, 98, 0.35);
+      --accent-teal: #1d9a9f;
+      --accent-gold: #dfad58;
+      --accent-green: #4fb065;
+      --accent-red: #d96252;
+      --text-main: #f6f1e6;
+      --text-muted: #c8beac;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #171d22;
+      color: var(--text-main);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas.three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glass {
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-gold);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    }
+
+    .glass-strong {
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-gold);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
+    }
+
+    .btn-action {
+      transition: transform 0.14s ease, background 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+    }
+    .btn-action:active { transform: scale(0.96); }
+    .btn-action:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: rgba(255,255,255,0.04); }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(223, 173, 88, 0.4); border-radius: 999px; }
+
+    /* Loading overlay */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: radial-gradient(circle at 50% 35%, #2c3a32 0%, #14191d 70%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.55s ease, visibility 0.55s ease;
+    }
+    #loading-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loader-ring {
+      width: 54px;
+      height: 54px;
+      border: 4px solid rgba(223, 173, 88, 0.22);
+      border-top-color: #dfad58;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255,255,255,0.18);
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #dfad58;
+      cursor: pointer;
+      border: 2px solid #162024;
+      box-shadow: 0 0 8px rgba(223,173,88,0.6);
+    }
+
+    @media (max-width: 900px) {
+      .side-panel-wrap {
+        width: calc(100vw - 16px) !important;
+        max-width: 360px !important;
+        max-height: 48vh !important;
+        top: 66px !important;
+        right: 8px !important;
+      }
+      .bottom-dock {
+        padding: 8px 10px !important;
+        gap: 6px !important;
+      }
+      .hide-mobile { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Yuklanish ekrani -->
+  <div id="loading-screen">
+    <div class="loader-ring mb-4"></div>
+    <h1 class="text-xl sm:text-2xl font-bold tracking-wide text-amber-200">Qadimgi Sug‘orish Tizimi 3D</h1>
+    <p class="text-xs sm:text-sm text-stone-300 mt-2">Zarafshon va Xorazm vohalari modeli yuklanmoqda…</p>
+  </div>
+
+  <!-- 3D Sahna -->
+  <div id="canvas-container"></div>
+
+  <!-- Yuqori sarlavha va jonli ko‘rsatkichlar -->
+  <header class="fixed top-2 left-2 right-2 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto max-w-[68vw] sm:max-w-none">
+      <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background: linear-gradient(135deg, #1d9a9f, #0d5058);">
+        <svg class="w-5 h-5 text-amber-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4-2 5-1" />
+          <path d="M2 17c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4-2 5-1" />
+          <path d="M12 3v5" />
+          <path d="M8.5 5.5 12 8l3.5-2.5" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="text-xs sm:text-sm font-bold text-amber-100 truncate">Qadimgi O‘zbekiston Sug‘orish Tizimi</div>
+        <div class="text-[10px] sm:text-[11px] text-stone-300 truncate hide-mobile">Darg‘om va voha ariqlari asosida interaktiv 3D ta’limiy model</div>
+      </div>
+    </div>
+
+    <!-- HUD stat chiplari -->
+    <div class="hidden lg:flex items-center gap-2 pointer-events-auto">
+      <div class="glass rounded-xl px-3 py-1.5 text-center min-w-[92px]">
+        <div class="text-[10px] text-stone-300 uppercase tracking-wider">Suv oqimi</div>
+        <div id="hud-water-status" class="text-xs font-bold text-emerald-300">Oqmoqda</div>
+      </div>
+      <div class="glass rounded-xl px-3 py-1.5 text-center min-w-[82px]">
+        <div class="text-[10px] text-stone-300 uppercase tracking-wider">Faol ariq</div>
+        <div id="hud-channels-status" class="text-xs font-bold text-sky-300">2 / 3</div>
+      </div>
+      <div class="glass rounded-xl px-3 py-1.5 text-center min-w-[98px]">
+        <div class="text-[10px] text-stone-300 uppercase tracking-wider">Sug‘orilgan</div>
+        <div id="hud-irrigated-pct" class="text-xs font-bold text-amber-300">0%</div>
+      </div>
+      <div class="glass rounded-xl px-3 py-1.5 text-center min-w-[88px]">
+        <div class="text-[10px] text-stone-300 uppercase tracking-wider">Tegirmon</div>
+        <div id="hud-mill-status" class="text-xs font-bold text-stone-300">To‘xtagan</div>
+      </div>
+    </div>
+
+    <!-- Tezkor tugmalar -->
+    <div class="flex items-center gap-1.5 pointer-events-auto shrink-0">
+      <button id="btn-audio" class="glass btn-action rounded-xl p-2 text-amber-200 hover:bg-white/10" title="Suv ovozini yoqish/o‘chirish" aria-label="Suv ovozi">
+        <svg id="icon-sound-off" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        <svg id="icon-sound-on" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
+      <button id="btn-lighting" class="glass btn-action rounded-xl p-2 text-amber-200 hover:bg-white/10" title="Yorug‘likni o‘zgartirish (Kun / Shom)" aria-label="Yorug‘lik">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      </button>
+      <button id="btn-toggle-panel" class="glass btn-action rounded-xl px-2.5 py-2 text-xs font-semibold text-amber-100 hover:bg-white/10 flex items-center gap-1.5" aria-label="Panelni ochish/yopish">
+        <span>Panel</span>
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Chap tarafda qisqa ko‘rsatma / toast -->
+  <div id="toast-box" class="fixed top-16 left-2 z-20 max-w-[290px] pointer-events-none transition-all duration-300 opacity-0 -translate-y-2">
+    <div class="glass-strong rounded-xl px-3 py-2 text-xs text-amber-100 border-l-4 border-l-teal-400" id="toast-text"></div>
+  </div>
+
+  <!-- 3D Obyekt hover tooltipi -->
+  <div id="hover-tooltip" class="fixed z-30 pointer-events-none hidden glass-strong rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-amber-100 whitespace-nowrap"></div>
+
+  <!-- O‘ng tarafdagi yig‘iluvchi ta’limiy va xarita paneli -->
+  <aside id="side-panel" class="side-panel-wrap fixed top-16 right-2 z-20 w-[330px] max-h-[calc(100vh-175px)] flex flex-col glass-strong rounded-2xl overflow-hidden transition-all duration-300">
+    <!-- Tab tugmalari -->
+    <div class="grid grid-cols-3 border-b border-amber-200/20 bg-black/25 text-xs font-semibold">
+      <button class="panel-tab py-2.5 text-amber-300 border-b-2 border-amber-400" data-tab="map">Xarita</button>
+      <button class="panel-tab py-2.5 text-stone-300 border-b-2 border-transparent hover:text-amber-100" data-tab="history">Tarix</button>
+      <button class="panel-tab py-2.5 text-stone-300 border-b-2 border-transparent hover:text-amber-100" data-tab="camera">Kamera</button>
+    </div>
+
+    <!-- Xarita bo‘limi -->
+    <div id="tab-map" class="tab-content p-3 overflow-y-auto scrollbar-thin">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-semibold text-amber-100">Interaktiv sug‘orish xaritasi</span>
+        <span class="text-[10px] text-stone-300">Hududni bosing</span>
+      </div>
+      <div class="relative rounded-xl overflow-hidden border border-amber-200/25 bg-[#202a24]">
+        <canvas id="minimap-canvas" width="300" height="220" class="w-full h-auto block cursor-pointer"></canvas>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 mt-2.5 text-[10px] text-stone-300">
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2998b0]"></span>Asosiy kanal</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#4fb065]"></span>Sug‘orilgan dala</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#d6a45b]"></span>Qishloq uylari</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#e26352]"></span>Yopiq ariq</div>
+      </div>
+
+      <!-- Dalalar holati -->
+      <div class="mt-3 pt-2.5 border-t border-amber-200/15 space-y-2">
+        <div class="text-[11px] font-semibold text-amber-200">Dalalar va ariqlar holati</div>
+        <div id="fields-status-list" class="space-y-1.5 text-[11px]"></div>
+      </div>
+    </div>
+
+    <!-- Tarixiy ma’lumotlar bo‘limi -->
+    <div id="tab-history" class="tab-content hidden p-3 overflow-y-auto scrollbar-thin space-y-2">
+      <p class="text-[11px] text-amber-200/90 leading-relaxed bg-amber-500/10 border border-amber-300/25 rounded-lg p-2">
+        Ushbu sahna Zarafshon (Darg‘om kanali, mil. avv. V–IV asrlar), Buxoro (Shohrud) va qadimgi Xorazm sug‘orish an’analari asosida yaratilgan.
+      </p>
+
+      <div class="space-y-1.5" id="history-accordion">
+        <details open class="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+          <summary class="px-3 py-2 text-xs font-semibold text-amber-100 cursor-pointer select-none">1. Qadimda sug‘orish nima uchun muhim bo‘lgan?</summary>
+          <div class="px-3 pb-2.5 text-[11px] text-stone-200 leading-relaxed">
+            O‘rta Osiyo iqlimi issiq va quruq bo‘lgani uchun yomg‘irning o‘zi ekin yetishtirishga yetarli emas edi. Sun’iy sug‘orish tufayli vohalar obod bo‘lib, doimiy o‘troq dehqonchilik va yirik aholi maskanlari paydo bo‘lgan.
+          </div>
+        </details>
+        <details class="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+          <summary class="px-3 py-2 text-xs font-semibold text-amber-100 cursor-pointer select-none">2. Ariqlar va kanallar qanday vazifani bajargan?</summary>
+          <div class="px-3 pb-2.5 text-[11px] text-stone-200 leading-relaxed">
+            Daryodan (masalan, Zarafshon yoki Amudaryodan) vaqtinchalik tosh, shox-shabba va chimdan qurilgan sepoya to‘g‘onlar orqali suv bosh kanalga olingan. Bosh kanal suvni o‘z oqimi (gravitatsiya) bilan kichik ariqlar, shoxobchalar va ekin egatlariga yetkazgan.
+          </div>
+        </details>
+        <details class="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+          <summary class="px-3 py-2 text-xs font-semibold text-amber-100 cursor-pointer select-none">3. Dehqonlar suvdan qanday foydalangan?</summary>
+          <div class="px-3 pb-2.5 text-[11px] text-stone-200 leading-relaxed">
+            Suv taqsimotini <b>miroblar</b> boshqargan. Quloqlar (shlyuzlar) navbatma-navbat ochilib-yopilgan, ariqlar esa har yili bahorda hashar yo‘li bilan loyqadan tozalangan. Suvning loyqasi o‘zida mineral moddalar olib kelib, tuproq unumdorligini oshirgan.
+          </div>
+        </details>
+        <details class="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+          <summary class="px-3 py-2 text-xs font-semibold text-amber-100 cursor-pointer select-none">4. Tarixiy ekinlar va qishloq xo‘jaligi</summary>
+          <div class="px-3 pb-2.5 text-[11px] text-stone-200 leading-relaxed">
+            Arxeobotanik topilmalarga ko‘ra qadimgi vohalarda asosan <b>bug‘doy, arpa, tariq, no‘xat, yasmiq</b> hamda <b>uzum, qovun, shaftoli va jiyda</b> yetishtirilgan. <i>Tarixiy eslatma:</i> paxtachilik O‘rta Osiyoda asosan keyingi davrlarda keng tarqalgan.
+          </div>
+        </details>
+        <details class="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+          <summary class="px-3 py-2 text-xs font-semibold text-amber-100 cursor-pointer select-none">5. O‘rta Osiyo sug‘orish madaniyati</summary>
+          <div class="px-3 pb-2.5 text-[11px] text-stone-200 leading-relaxed">
+            Samarqand vohasidagi <b>Darg‘om</b> kanali (mil. avv. V–IV asrlar) va Buxoro vohasidagi <b>Shohrud</b> kanali (mil. III–IV asrlar) 2026-yilda Butunjahon merosi sug‘orish inshootlari ro‘yxatiga kiritilgan. Qadimgi Xorazmda esa Tozabog‘yob, Amirobod va Chermonyob kabi yirik kanallar faoliyat yuritgan.
+          </div>
+        </details>
+        <details class="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+          <summary class="px-3 py-2 text-xs font-semibold text-amber-100 cursor-pointer select-none">6. Shaharlar rivoji va suv tegirmoni</summary>
+          <div class="px-3 pb-2.5 text-[11px] text-stone-200 leading-relaxed">
+            Mo‘l hosil va ishonchli suv ta’minoti Afrosiyob, Buxoro, Xiva kabi qadimgi shaharlar, hunarmandchilik va Buyuk Ipak yo‘li savdosining ravnaqiga asos bo‘lgan. <i>Suv tegirmoni</i> mintaqamizning an’anaviy va o‘rta asr gidrotexnik inshooti namunasi sifatida ko‘rsatilgan.
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- Kamera va muhit bo‘limi -->
+    <div id="tab-camera" class="tab-content hidden p-3 overflow-y-auto scrollbar-thin space-y-3">
+      <div>
+        <div class="text-xs font-semibold text-amber-100 mb-2">Kamera ko‘rinishlari</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button class="cam-preset btn-action rounded-xl px-2.5 py-2 text-[11px] font-medium bg-white/10 hover:bg-teal-600/40 border border-white/10 text-left" data-cam="overview">🌐 Umumiy ko‘rinish</button>
+          <button class="cam-preset btn-action rounded-xl px-2.5 py-2 text-[11px] font-medium bg-white/10 hover:bg-teal-600/40 border border-white/10 text-left" data-cam="top">🛰️ Yuqoridan</button>
+          <button class="cam-preset btn-action rounded-xl px-2.5 py-2 text-[11px] font-medium bg-white/10 hover:bg-teal-600/40 border border-white/10 text-left" data-cam="canal">💧 Asosiy kanal</button>
+          <button class="cam-preset btn-action rounded-xl px-2.5 py-2 text-[11px] font-medium bg-white/10 hover:bg-teal-600/40 border border-white/10 text-left" data-cam="fields">🌾 Dalalar</button>
+          <button class="cam-preset btn-action rounded-xl px-2.5 py-2 text-[11px] font-medium bg-white/10 hover:bg-teal-600/40 border border-white/10 text-left" data-cam="mill">⚙️ Suv tegirmoni</button>
+          <button class="cam-preset btn-action rounded-xl px-2.5 py-2 text-[11px] font-medium bg-white/10 hover:bg-teal-600/40 border border-white/10 text-left" data-cam="follow">🎥 Oqim kuzatuvi</button>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-amber-200/15">
+        <div class="text-xs font-semibold text-amber-100 mb-1.5">Dehqonchilik jarayonlari</div>
+        <ul class="space-y-1.5 text-[11px] text-stone-200">
+          <li class="flex items-center justify-between bg-white/5 rounded-lg px-2.5 py-1.5"><span>1. Yerga ishlov berish (ketmon)</span><span class="text-amber-300 font-semibold">1-dala</span></li>
+          <li class="flex items-center justify-between bg-white/5 rounded-lg px-2.5 py-1.5"><span>2. Urug‘ ekish va sug‘orish</span><span class="text-sky-300 font-semibold">2-dala</span></li>
+          <li class="flex items-center justify-between bg-white/5 rounded-lg px-2.5 py-1.5"><span>3. Hosil yetishtirish (uzum, qovun)</span><span class="text-emerald-300 font-semibold">3-dala</span></li>
+          <li class="flex items-center justify-between bg-white/5 rounded-lg px-2.5 py-1.5"><span>4. Hosil yig‘ib olish (mevali bog‘)</span><span class="text-orange-300 font-semibold">4-dala</span></li>
+        </ul>
+      </div>
+
+      <div class="pt-2 border-t border-amber-200/15 text-[10px] text-stone-300 leading-relaxed">
+        <b>Boshqaruv:</b> Sichqoncha bilan aylantirish, g‘ildirak bilan yaqinlashtirish, <b>WASD/strelkalar</b> bilan siljish. Telefonda 1 barmoq — aylantirish, 2 barmoq — masshtab. Suv quloqlarini bevosita 3D sahnada bosib tanlashingiz mumkin.
+      </div>
+    </div>
+  </aside>
+
+  <!-- Pastki asosiy boshqaruv paneli -->
+  <footer class="fixed bottom-2 left-2 right-2 z-20 flex justify-center pointer-events-none">
+    <div class="bottom-dock glass-strong rounded-2xl px-3 py-2.5 flex flex-wrap items-center justify-center gap-2 pointer-events-auto max-w-[1080px]">
+      <!-- Asosiy suv tugmalari -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-start-water" class="btn-action rounded-xl px-3 py-2 text-[11px] sm:text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow">
+          ▶ SUVNI BOSHLASH
+        </button>
+        <button id="btn-stop-water" class="btn-action rounded-xl px-3 py-2 text-[11px] sm:text-xs font-bold bg-rose-700 hover:bg-rose-600 text-white shadow">
+          ■ SUVNI TO‘XTATISH
+        </button>
+      </div>
+
+      <div class="w-px h-7 bg-amber-200/20 hidden sm:block"></div>
+
+      <!-- Ariq tanlash va ochish/yopish -->
+      <div class="flex items-center gap-1">
+        <span class="text-[10px] text-stone-300 mr-1 hidden md:inline">Ariq:</span>
+        <button class="channel-select-btn btn-action rounded-lg px-2 py-1.5 text-[11px] font-bold bg-teal-600 text-white border border-teal-300/60" data-channel="shimol" title="Shimoliy ariq — bug‘doy va arpa">A-1</button>
+        <button class="channel-select-btn btn-action rounded-lg px-2 py-1.5 text-[11px] font-bold bg-white/10 text-stone-200 border border-white/15" data-channel="markaz" title="Markaziy ariq — uzumzor va qovun">A-2</button>
+        <button class="channel-select-btn btn-action rounded-lg px-2 py-1.5 text-[11px] font-bold bg-white/10 text-stone-200 border border-white/15" data-channel="janub" title="Janubiy ariq — bog‘ va suv tegirmoni">A-3</button>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button id="btn-open-channel" class="btn-action rounded-xl px-2.5 py-2 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white">
+          KANALNI OCHISH
+        </button>
+        <button id="btn-close-channel" class="btn-action rounded-xl px-2.5 py-2 text-[11px] font-bold bg-amber-700 hover:bg-amber-600 text-white">
+          KANALNI YOPISH
+        </button>
+        <button id="btn-reset" class="btn-action rounded-xl px-2.5 py-2 text-[11px] font-bold bg-stone-700 hover:bg-stone-600 text-amber-100">
+          ↺ QAYTA TIKLASH
+        </button>
+      </div>
+
+      <div class="hidden md:flex items-center gap-2 pl-2 border-l border-amber-200/20">
+        <span class="text-[10px] text-stone-300">Oqim tezligi:</span>
+        <input id="speed-slider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" class="w-20" aria-label="Suv oqimi tezligi" />
+        <span id="speed-val" class="text-[11px] font-bold text-amber-200 w-8">1.0×</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function() {
+      'use strict';
+
+      // ==================== HOLAT MODELI ====================
+      const state = {
+        waterRunning: true,
+        flowSpeed: 1.0,
+        selectedChannel: 'shimol',
+        lighting: 'day', // 'day' | 'sunset'
+        followCamera: false,
+        followT: 0,
+        soundEnabled: false,
+        mainWaterLevel: 0.92,
+        channels: {
+          shimol: {
+            id: 'shimol',
+            code: 'A-1',
+            name: 'Shimoliy ariq (Bug‘doy va arpa)',
+            open: true,
+            level: 0.85,
+            fieldIds: ['f1', 'f2'],
+            pos: { x: -20, z: -10 }
+          },
+          markaz: {
+            id: 'markaz',
+            code: 'A-2',
+            name: 'Markaziy ariq (Uzumzor va qovun)',
+            open: true,
+            level: 0.78,
+            fieldIds: ['f3'],
+            pos: { x: 2, z: -10 }
+          },
+          janub: {
+            id: 'janub',
+            code: 'A-3',
+            name: 'Janubiy ariq (Mevali bog‘ va tegirmon)',
+            open: false,
+            level: 0.08,
+            fieldIds: ['f4'],
+            pos: { x: 24, z: -10 }
+          }
+        },
+        fields: {
+          f1: { id: 'f1', name: '1-dala: Bug‘doy (ishlov/ekish)', moisture: 0.45, crop: 'wheat', channel: 'shimol' },
+          f2: { id: 'f2', name: '2-dala: Arpa (sug‘orish)', moisture: 0.65, crop: 'barley', channel: 'shimol' },
+          f3: { id: 'f3', name: '3-dala: Qovun va uzumzor', moisture: 0.55, crop: 'melon_grape', channel: 'markaz' },
+          f4: { id: 'f4', name: '4-dala: Shaftoli va jiyda bog‘i', moisture: 0.15, crop: 'orchard', channel: 'janub' }
+        },
+        pondLevel: 0.18,
+        millSpeed: 0
+      };
+
+      // ==================== UI ELEMENTLARI ====================
+      const container = document.getElementById('canvas-container');
+      const loadingScreen = document.getElementById('loading-screen');
+      const toastBox = document.getElementById('toast-box');
+      const toastText = document.getElementById('toast-text');
+      const hoverTooltip = document.getElementById('hover-tooltip');
+      const hudWater = document.getElementById('hud-water-status');
+      const hudChannels = document.getElementById('hud-channels-status');
+      const hudPct = document.getElementById('hud-irrigated-pct');
+      const hudMill = document.getElementById('hud-mill-status');
+      const fieldsStatusList = document.getElementById('fields-status-list');
+      const minimapCanvas = document.getElementById('minimap-canvas');
+      const mctx = minimapCanvas.getContext('2d');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastText.textContent = msg;
+        toastBox.classList.remove('opacity-0', '-translate-y-2');
+        toastBox.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastBox.classList.add('opacity-0', '-translate-y-2');
+          toastBox.classList.remove('opacity-100', 'translate-y-0');
+        }, 2800);
+      }
+
+      // ==================== WEB AUDIO (SUV SHOVQINI) ====================
+      let audioCtx = null;
+      let waterGain = null;
+      function toggleAudio() {
+        state.soundEnabled = !state.soundEnabled;
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+        if (state.soundEnabled) {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) { showToast('Brauzer ovozni qo‘llab-quvvatlamaydi'); return; }
+            audioCtx = new AC();
+            const bufferSize = audioCtx.sampleRate * 2;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            let lastOut = 0;
+            for (let i = 0; i < bufferSize; i++) {
+              const white = Math.random() * 2 - 1;
+              data[i] = (lastOut + 0.02 * white) / 1.02;
+              lastOut = data[i];
+              data[i] *= 2.8;
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            noise.loop = true;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 520;
+            filter.Q.value = 0.7;
+            waterGain = audioCtx.createGain();
+            waterGain.gain.value = 0.0;
+            noise.connect(filter);
+            filter.connect(waterGain);
+            waterGain.connect(audioCtx.destination);
+            noise.start();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          showToast('Suv oqimi ovozi yoqildi');
+        } else {
+          if (waterGain) waterGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.15);
+          showToast('Ovoz o‘chirildi');
+        }
+      }
+
+      // ==================== THREE.JS SAHNA SOZLAMALARI ====================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x9fd0e8);
+      scene.fog = new THREE.FogExp2(0xbfd8df, 0.0052);
+
+      const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 320);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.domElement.className = 'three-canvas';
+      container.appendChild(renderer.domElement);
+
+      // Yorug‘lik manbalari
+      const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x8f7754, 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff1d2, 1.35);
+      sunLight.position.set(48, 62, 34);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 190;
+      const sBound = 68;
+      sunLight.shadow.camera.left = -sBound;
+      sunLight.shadow.camera.right = sBound;
+      sunLight.shadow.camera.top = sBound;
+      sunLight.shadow.camera.bottom = -sBound;
+      sunLight.shadow.bias = -0.0008;
+      scene.add(sunLight);
+
+      const rimLight = new THREE.DirectionalLight(0x7cc4e8, 0.3);
+      rimLight.position.set(-45, 22, -40);
+      scene.add(rimLight);
+
+      // ==================== PROSEDURAL TEKSTURALAR ====================
+      function makeWaterTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#1d7d96';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 65; i++) {
+          const x = Math.random() * 256;
+          const y = Math.random() * 256;
+          const w = 18 + Math.random() * 44;
+          const h = 4 + Math.random() * 6;
+          const grad = ctx.createLinearGradient(x, y, x + w, y);
+          grad.addColorStop(0, 'rgba(130, 225, 240, 0)');
+          grad.addColorStop(0.5, 'rgba(205, 248, 255, 0.34)');
+          grad.addColorStop(1, 'rgba(130, 225, 240, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, w, h);
+        }
+        for (let i = 0; i < 120; i++) {
+          ctx.fillStyle = 'rgba(12, 70, 92, 0.25)';
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 16 + Math.random() * 28, 2);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeTerrainTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#9e8d62';
+        ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 1800; i++) {
+          const x = Math.random() * 512;
+          const y = Math.random() * 512;
+          const r = 3 + Math.random() * 14;
+          ctx.fillStyle = Math.random() > 0.45 ? 'rgba(120, 140, 82, 0.14)' : 'rgba(182, 152, 104, 0.14)';
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 4);
+        return tex;
+      }
+
+      function makeAdobeTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#cca779';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 16) {
+          ctx.fillStyle = 'rgba(110, 78, 46, 0.18)';
+          ctx.fillRect(0, y, 256, 2);
+          const off = (y / 16) % 2 === 0 ? 0 : 16;
+          for (let x = off; x < 256; x += 32) {
+            ctx.fillRect(x, y, 1.5, 16);
+          }
+        }
+        for (let i = 0; i < 500; i++) {
+          ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,240,210,0.08)' : 'rgba(90,60,30,0.08)';
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 6, 4);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      const mainWaterTex = makeWaterTexture();
+      mainWaterTex.repeat.set(9, 1);
+      const branchWaterTexA = makeWaterTexture();
+      branchWaterTexA.repeat.set(1, 4);
+      const branchWaterTexB = makeWaterTexture();
+      branchWaterTexB.repeat.set(1, 4.5);
+      const branchWaterTexC = makeWaterTexture();
+      branchWaterTexC.repeat.set(1, 4.5);
+      const pondWaterTex = makeWaterTexture();
+      pondWaterTex.repeat.set(2, 2);
+      const terrainTex = makeTerrainTexture();
+      const adobeTex = makeAdobeTexture();
+
+      // ==================== YER, TOG‘LAR VA YO‘LLAR ====================
+      const groundMat = new THREE.MeshStandardMaterial({ map: terrainTex, roughness: 0.94, metalness: 0.02 });
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 220), groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Uzoqdagi tog‘ silueti (Zarafshon / Turkiston tog‘lari)
+      const mountainMat = new THREE.MeshStandardMaterial({ color: 0x8b7e6b, roughness: 0.95, flatShading: true });
+      const mountainSpecs = [
+        [-68, -62, 24, 20], [-42, -66, 30, 24], [-10, -68, 34, 28],
+        [22, -66, 28, 22], [52, -62, 26, 21], [76, -56, 22, 18], [-84, -46, 20, 16]
+      ];
+      mountainSpecs.forEach(([x, z, r, h]) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mountainMat);
+        cone.position.set(x, h * 0.45, z);
+        cone.rotation.y = Math.random() * Math.PI;
+        scene.add(cone);
+      });
+
+      // Tuproq yo‘llar
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0xc2a274, roughness: 0.96 });
+      function addRoad(x, z, w, d, rotY = 0) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), roadMat);
+        m.rotation.x = -Math.PI / 2;
+        m.rotation.z = rotY;
+        m.position.set(x, 0.03, z);
+        m.receiveShadow = true;
+        scene.add(m);
+      }
+      addRoad(-24, 2, 4.2, 26); // Qishloq -> Shimoliy ko‘prik
+      addRoad(4, 2, 3.6, 22);   // Markaziy yo‘l
+      addRoad(-8, 20, 42, 3.8); // Dalalar oralig‘idagi yo‘l
+      addRoad(18, 26, 22, 3.5); // Tegirmonga yo‘l
+
+      // ==================== ASOSIY KANAL (DARG‘OM NAMUNASI) ====================
+      const bankMat = new THREE.MeshStandardMaterial({ color: 0x7c6747, roughness: 0.93 });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8b867d, roughness: 0.88, flatShading: true });
+
+      // Kanal tubi
+      const canalBed = new THREE.Mesh(
+        new THREE.BoxGeometry(118, 0.5, 7.6),
+        new THREE.MeshStandardMaterial({ color: 0x4b4232, roughness: 0.95 })
+      );
+      canalBed.position.set(0, 0.02, -10);
+      canalBed.receiveShadow = true;
+      scene.add(canalBed);
+
+      // Qirg‘oq ko‘tarmalari (tosh va tuproq)
+      const northBankSegments = [[-40, 34], [-9, 17], [13, 17], [42, 29]];
+      northBankSegments.forEach(([x, len]) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(len, 1.15, 1.8), bankMat);
+        b.position.set(x, 0.55, -14.2);
+        b.castShadow = true; b.receiveShadow = true;
+        scene.add(b);
+      });
+      const southBankSegments = [[-32, 46], [13, 17], [42, 29]];
+      southBankSegments.forEach(([x, len]) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(len, 1.15, 1.8), bankMat);
+        b.position.set(x, 0.55, -5.8);
+        b.castShadow = true; b.receiveShadow = true;
+        scene.add(b);
+      });
+
+      // Sepoya to‘g‘on (g‘arbiy suv olish joyi)
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x6e4f30, roughness: 0.9 });
+      for (let i = 0; i < 6; i++) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 2.2, 7), woodMat);
+        post.position.set(-49, 0.85, -12.8 + i * 1.1);
+        post.castShadow = true;
+        scene.add(post);
+      }
+      const damBeam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 6.2), stoneMat);
+      damBeam.position.set(-49.3, 0.45, -10);
+      scene.add(damBeam);
+
+      // Asosiy kanal suv yuzasi
+      const mainWaterMat = new THREE.MeshStandardMaterial({
+        map: mainWaterTex,
+        color: 0x2ba0bd,
+        transparent: true,
+        opacity: 0.86,
+        roughness: 0.16,
+        metalness: 0.18
+      });
+      const mainWater = new THREE.Mesh(new THREE.BoxGeometry(116, 0.65, 6.8), mainWaterMat);
+      mainWater.position.set(0, 0.45, -10);
+      scene.add(mainWater);
+
+      // Yog‘och ko‘priklar
+      function addBridge(x, z, rotY = 0) {
+        const g = new THREE.Group();
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.35, 9.2), woodMat);
+        deck.position.y = 1.35;
+        deck.castShadow = true; deck.receiveShadow = true;
+        g.add(deck);
+        [-1.9, 1.9].forEach(ox => {
+          [-3.8, 0, 3.8].forEach(oz => {
+            const p = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.3, 0.24), woodMat);
+            p.position.set(ox, 1.95, oz);
+            p.castShadow = true;
+            g.add(p);
+          });
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 8.2), woodMat);
+          rail.position.set(ox, 2.45, 0);
+          g.add(rail);
+        });
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+        scene.add(g);
+      }
+      addBridge(-32, -10);
+      addBridge(12, -10);
+
+      // Oqim yo‘nalishini ko‘rsatuvchi zarralar (strelka/ko‘piklar)
+      const flowParticles = [];
+      const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xdffaff, transparent: true, opacity: 0.78 });
+      for (let i = 0; i < 42; i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.28), bubbleMat);
+        p.position.set(-55 + Math.random() * 110, 0.84, -12.4 + Math.random() * 4.8);
+        p.userData = { speed: 5.5 + Math.random() * 2.5, lane: p.position.z };
+        scene.add(p);
+        flowParticles.push(p);
+      }
+
+      // ==================== KICHIK ARIQLAR VA SHLYUZLAR ====================
+      const clickableObjects = [];
+      const sluiceVisuals = {};
+
+      function createSluiceGate(channelId, x, z, isNorth) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+
+        // Tosh ustunlar
+        [-1.85, 1.85].forEach(ox => {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.9, 0.9), stoneMat);
+          pillar.position.set(ox, 1.35, 0);
+          pillar.castShadow = true;
+          g.add(pillar);
+        });
+        // Yuqori to‘sin
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.5, 0.9), woodMat);
+        beam.position.set(0, 2.65, 0);
+        beam.castShadow = true;
+        g.add(beam);
+
+        // Ko‘tarilib-tushuvchi yog‘och eshik (quloq)
+        const gateBoard = new THREE.Mesh(
+          new THREE.BoxGeometry(3.0, 1.6, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 })
+        );
+        gateBoard.position.set(0, 0.8, 0);
+        gateBoard.castShadow = true;
+        g.add(gateBoard);
+
+        // Holat ko‘rsatkich chirog‘i (banner/lamp)
+        const beaconMat = new THREE.MeshStandardMaterial({
+          color: 0x22c55e,
+          emissive: 0x16a34a,
+          emissiveIntensity: 0.85,
+          roughness: 0.2
+        });
+        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), beaconMat);
+        beacon.position.set(0, 3.65, 0);
+        g.add(beacon);
+
+        // Tanlash halqasi
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.75, 28), ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.14;
+        g.add(ring);
+
+        // Raycaster uchun ko‘rinmas quti
+        const hitBox = new THREE.Mesh(
+          new THREE.BoxGeometry(5.2, 4.4, 3.8),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitBox.position.y = 2.0;
+        hitBox.userData = {
+          type: 'sluice',
+          channelId,
+          label: `${state.channels[channelId].code} — ${state.channels[channelId].name} (bosib tanlang)`
+        };
+        g.add(hitBox);
+        clickableObjects.push(hitBox);
+
+        scene.add(g);
+        sluiceVisuals[channelId] = { gateBoard, beaconMat, ring, beacon, isNorth };
+      }
+
+      function createBranchChannel(x, zStart, zEnd, tex) {
+        const len = Math.abs(zEnd - zStart);
+        const zMid = (zStart + zEnd) / 2;
+
+        // Tubi
+        const bed = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 0.35, len),
+          new THREE.MeshStandardMaterial({ color: 0x4f4331, roughness: 0.95 })
+        );
+        bed.position.set(x, 0.02, zMid);
+        scene.add(bed);
+
+        // Yon qirg‘oqlar
+        [-2.0, 2.0].forEach(ox => {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, len), bankMat);
+          b.position.set(x + ox, 0.34, zMid);
+          b.castShadow = true; b.receiveShadow = true;
+          scene.add(b);
+        });
+
+        // Suv yuzasi
+        const wMat = new THREE.MeshStandardMaterial({
+          map: tex,
+          color: 0x2ba8c4,
+          transparent: true,
+          opacity: 0.85,
+          roughness: 0.18,
+          metalness: 0.15
+        });
+        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.48, len - 0.2), wMat);
+        wMesh.position.set(x, 0.3, zMid);
+        scene.add(wMesh);
+
+        // Oqim zarralari
+        const dir = zEnd > zStart ? 1 : -1;
+        const pts = [];
+        for (let i = 0; i < 8; i++) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.9), bubbleMat);
+          p.position.set(x + (Math.random() - 0.5) * 1.4, 0.58, zStart + dir * (Math.random() * len));
+          p.userData = { zStart, zEnd, dir, speed: 4.5 + Math.random() * 1.8 };
+          scene.add(p);
+          pts.push(p);
+        }
+        return { mesh: wMesh, particles: pts, tex, dir };
+      }
+
+      const branchVisuals = {
+        shimol: createBranchChannel(-20, -13.5, -34, branchWaterTexA),
+        markaz: createBranchChannel(2, -6.5, 19, branchWaterTexB),
+        janub: createBranchChannel(24, -6.5, 16.5, branchWaterTexC)
+      };
+
+      createSluiceGate('shimol', -20, -13.6, true);
+      createSluiceGate('markaz', 2, -6.4, false);
+      createSluiceGate('janub', 24, -6.4, false);
+
+      // ==================== SUV TO‘PLASH HOVUZI VA TEGIRMON ====================
+      const pondGroup = new THREE.Group();
+      pondGroup.position.set(24, 0, 21);
+      const pondWallMat = new THREE.MeshStandardMaterial({ color: 0x857458, roughness: 0.92 });
+      [
+        [0, 5.2, 13.4, 1.3], [0, -5.2, 13.4, 1.3],
+        [-6.2, 0, 1.3, 11.4], [6.2, 0, 1.3, 11.4]
+      ].forEach(([ox, oz, w, d]) => {
+        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, d), pondWallMat);
+        wMesh.position.set(ox, 0.5, oz);
+        wMesh.castShadow = true; wMesh.receiveShadow = true;
+        pondGroup.add(wMesh);
+      });
+      const pondWater = new THREE.Mesh(
+        new THREE.BoxGeometry(11.4, 0.72, 9.6),
+        new THREE.MeshStandardMaterial({
+          map: pondWaterTex, color: 0x1e88a8, transparent: true, opacity: 0.88, roughness: 0.14, metalness: 0.2
+        })
+      );
+      pondWater.position.y = 0.4;
+      pondGroup.add(pondWater);
+      scene.add(pondGroup);
+
+      // Suv tegirmoni (an’anaviy yog‘och charxli inshoot)
+      const millGroup = new THREE.Group();
+      millGroup.position.set(32.5, 0, 21);
+      const millHouse = new THREE.Mesh(new THREE.BoxGeometry(6.4, 5.2, 6.2), new THREE.MeshStandardMaterial({ map: adobeTex, roughness: 0.9 }));
+      millHouse.position.y = 2.6;
+      millHouse.castShadow = true; millHouse.receiveShadow = true;
+      millGroup.add(millHouse);
+
+      const millRoof = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.45, 6.8), new THREE.MeshStandardMaterial({ color: 0x8c6d4a, roughness: 0.92 }));
+      millRoof.position.y = 5.35;
+      millRoof.castShadow = true;
+      millGroup.add(millRoof);
+
+      const millDoor = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.5, 0.2), woodMat);
+      millDoor.position.set(0, 1.25, 3.12);
+      millGroup.add(millDoor);
+
+      // Suv g‘ildiragi (charx)
+      const wheelPivot = new THREE.Group();
+      wheelPivot.position.set(-3.55, 2.15, 0);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.18, 8, 20), woodMat);
+      rim.rotation.y = Math.PI / 2;
+      wheelPivot.add(rim);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.4, 10), woodMat);
+      hub.rotation.z = Math.PI / 2;
+      wheelPivot.add(hub);
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2;
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.1, 0.18), woodMat);
+        spoke.rotation.x = ang;
+        wheelPivot.add(spoke);
+        const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.14), woodMat);
+        paddle.position.set(0, Math.sin(ang) * 2.15, Math.cos(ang) * 2.15);
+        paddle.rotation.x = -ang;
+        wheelPivot.add(paddle);
+      }
+      millGroup.add(wheelPivot);
+
+      // Tegirmondan suv sachrash zarralari
+      const splashParticles = [];
+      const splashMat = new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.78 });
+      for (let i = 0; i < 18; i++) {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), splashMat);
+        s.position.set(28.8 + (Math.random() - 0.5) * 0.8, 0.7 + Math.random() * 1.4, 21 + (Math.random() - 0.5) * 2.2);
+        s.userData = { phase: Math.random() * Math.PI * 2 };
+        scene.add(s);
+        splashParticles.push(s);
+      }
+
+      // Clickable mill
+      const millHit = new THREE.Mesh(new THREE.BoxGeometry(9, 6, 8), new THREE.MeshBasicMaterial({ visible: false }));
+      millHit.position.y = 2.8;
+      millHit.userData = { type: 'info', label: 'Suv tegirmoni (an’anaviy charxli) — A-3 ariq ochilganda aylanadi' };
+      millGroup.add(millHit);
+      clickableObjects.push(millHit);
+      scene.add(millGroup);
+
+      // ==================== 4 TA DEHQONCHILIK MAYDONI ====================
+      const fieldVisuals = {};
+
+      function createField(id, x, z, w, d, cropType) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+
+        // Asosiy tuproq
+        const soilMat = new THREE.MeshStandardMaterial({ color: 0x9b794e, roughness: 0.96 });
+        const soil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), soilMat);
+        soil.position.y = 0.08;
+        soil.receiveShadow = true;
+        g.add(soil);
+
+        // Egatlar (furrows)
+        const waterStrips = [];
+        const rows = Math.max(4, Math.floor(d / 2.2));
+        for (let i = 0; i < rows; i++) {
+          const rz = -d / 2 + 1.2 + i * ((d - 2.4) / (rows - 1));
+          const ridge = new THREE.Mesh(
+            new THREE.BoxGeometry(w - 1.2, 0.22, 0.95),
+            new THREE.MeshStandardMaterial({ color: 0x86653d, roughness: 0.95 })
+          );
+          ridge.position.set(0, 0.16, rz);
+          ridge.receiveShadow = true;
+          g.add(ridge);
+
+          // Egat orasidagi suv chizig‘i
+          const ws = new THREE.Mesh(
+            new THREE.BoxGeometry(w - 1.4, 0.12, 0.65),
+            new THREE.MeshStandardMaterial({ color: 0x2ea7c2, transparent: true, opacity: 0.0, roughness: 0.18 })
+          );
+          ws.position.set(0, 0.15, rz + 0.85);
+          g.add(ws);
+          waterStrips.push(ws);
+        }
+
+        // Ekinlar
+        const crops = [];
+        if (cropType === 'wheat' || cropType === 'barley') {
+          const stalkColor = cropType === 'wheat' ? 0xcab24b : 0x76a84a;
+          const mat = new THREE.MeshStandardMaterial({ color: stalkColor, roughness: 0.85 });
+          for (let ix = -w / 2 + 1.4; ix < w / 2 - 1.2; ix += 1.55) {
+            for (let iz = -d / 2 + 1.3; iz < d / 2 - 1.1; iz += 2.2) {
+              const tuft = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, 0.45), mat);
+              tuft.position.set(ix, 0.55, iz);
+              tuft.castShadow = true;
+              g.add(tuft);
+              crops.push(tuft);
+            }
+          }
+        } else if (cropType === 'melon_grape') {
+          // Qovun polizi va uzum tokzorlari
+          const melonMat = new THREE.MeshStandardMaterial({ color: 0x8bc34a, roughness: 0.65 });
+          const vineLeafMat = new THREE.MeshStandardMaterial({ color: 0x3b7a38, roughness: 0.8 });
+          for (let ix = -w / 2 + 2; ix < w / 2 - 1.5; ix += 3.2) {
+            const pole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.2, 0.22), woodMat);
+            pole.position.set(ix, 1.1, -d * 0.22);
+            pole.castShadow = true;
+            g.add(pole);
+            const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.42, 1.8), vineLeafMat);
+            canopy.position.set(ix, 2.2, -d * 0.22);
+            canopy.castShadow = true;
+            g.add(canopy);
+            crops.push(canopy);
+          }
+          for (let i = 0; i < 16; i++) {
+            const melon = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), melonMat);
+            melon.scale.set(1.25, 0.85, 0.9);
+            melon.position.set((Math.random() - 0.5) * (w - 3), 0.36, 1.0 + Math.random() * (d * 0.38));
+            melon.castShadow = true;
+            g.add(melon);
+            crops.push(melon);
+          }
+        } else if (cropType === 'orchard') {
+          // Shaftoli va jiyda bog‘i
+          const fruitMat = new THREE.MeshStandardMaterial({ color: 0xf4a261, roughness: 0.55 });
+          const leafMat = new THREE.MeshStandardMaterial({ color: 0x4b8a42, roughness: 0.85 });
+          [[-4, -3], [0, -3], [4, -3], [-4, 3], [0, 3], [4, 3]].forEach(([tx, tz]) => {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 7), woodMat);
+            trunk.position.set(tx, 1.1, tz);
+            trunk.castShadow = true;
+            g.add(trunk);
+            const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75, 0), leafMat);
+            crown.position.set(tx, 2.85, tz);
+            crown.castShadow = true;
+            g.add(crown);
+            crops.push(crown);
+            for (let k = 0; k < 3; k++) {
+              const f = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), fruitMat);
+              f.position.set(tx + (Math.random() - 0.5) * 2.1, 2.4 + Math.random() * 0.9, tz + (Math.random() - 0.5) * 2.1);
+              g.add(f);
+            }
+          });
+        }
+
+        // Chegara paxsa devori
+        const borderMat = new THREE.MeshStandardMaterial({ color: 0xa88a5d, roughness: 0.95 });
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.45, 0.4), borderMat);
+        b1.position.set(0, 0.22, -d / 2 - 0.2);
+        g.add(b1);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.45, 0.4), borderMat);
+        b2.position.set(0, 0.22, d / 2 + 0.2);
+        g.add(b2);
+
+        scene.add(g);
+        fieldVisuals[id] = { soilMat, waterStrips, crops, cropType };
+      }
+
+      createField('f1', -30, -26, 15, 13, 'wheat');
+      createField('f2', -10, -26, 15, 13, 'barley');
+      createField('f3', -7.5, 12, 16, 13, 'melon_grape');
+      createField('f4', 12.5, 12, 14, 13, 'orchard');
+
+      // ==================== QADIMIY QISHLOQ (PAXSA UYLAR) ====================
+      const villageGroup = new THREE.Group();
+      function addHouse(x, z, w, h, d, rotY = 0) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: adobeTex, roughness: 0.92 }));
+        body.position.y = h / 2;
+        body.castShadow = true; body.receiveShadow = true;
+        g.add(body);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.35, d + 0.5), new THREE.MeshStandardMaterial({ color: 0xb18e62, roughness: 0.95 }));
+        roof.position.y = h + 0.12;
+        roof.castShadow = true;
+        g.add(roof);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.0, 0.18), woodMat);
+        door.position.set(0, 1.0, d / 2 + 0.04);
+        g.add(door);
+        // Yog‘och ustunli ayvon
+        const porch = new THREE.Mesh(new THREE.BoxGeometry(w * 0.65, 0.22, 2.2), woodMat);
+        porch.position.set(0, 2.55, d / 2 + 1.1);
+        g.add(porch);
+        [-w * 0.26, w * 0.26].forEach(ox => {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.5, 6), woodMat);
+          col.position.set(ox, 1.25, d / 2 + 2.0);
+          col.castShadow = true;
+          g.add(col);
+        });
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+        villageGroup.add(g);
+      }
+      addHouse(-32, 16, 7.5, 3.8, 5.8, 0.12);
+      addHouse(-24, 25, 6.8, 3.4, 5.4, -0.35);
+      addHouse(-36, 26, 6.2, 4.1, 6.0, 0.28);
+      addHouse(-41, 16, 5.8, 3.2, 5.2, 1.2);
+
+      // Tandir va xumlar
+      const tandir = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65), new THREE.MeshStandardMaterial({ color: 0xb08459, roughness: 0.94 }));
+      tandir.position.set(-28.5, 0.25, 21.5);
+      tandir.castShadow = true;
+      villageGroup.add(tandir);
+
+      const jarMat = new THREE.MeshStandardMaterial({ color: 0xa35f39, roughness: 0.78 });
+      [[-29.8, 19.6], [-29.0, 19.8]].forEach(([jx, jz]) => {
+        const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.25, 0.95, 8), jarMat);
+        jar.position.set(jx, 0.48, jz);
+        jar.castShadow = true;
+        villageGroup.add(jar);
+      });
+      scene.add(villageGroup);
+
+      // ==================== DARAXTLAR (TUT, TOL, JIYDA) ====================
+      const swayingTrees = [];
+      function addTree(x, z, scale = 1, hue = 0x457d3e) {
+        const g = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.34 * scale, 2.8 * scale, 7), woodMat);
+        trunk.position.y = 1.4 * scale;
+        trunk.castShadow = true;
+        g.add(trunk);
+        const foliageMat = new THREE.MeshStandardMaterial({ color: hue, roughness: 0.88, flatShading: true });
+        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.85 * scale, 0), foliageMat);
+        c1.position.y = 3.6 * scale;
+        c1.castShadow = true;
+        g.add(c1);
+        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25 * scale, 0), foliageMat);
+        c2.position.set(0.95 * scale, 4.15 * scale, 0.4 * scale);
+        c2.castShadow = true;
+        g.add(c2);
+        g.position.set(x, 0, z);
+        g.userData = { phase: Math.random() * Math.PI * 2, sway: 0.02 + Math.random() * 0.015 };
+        scene.add(g);
+        swayingTrees.push(g);
+      }
+
+      const treeCoords = [
+        [-44, -17, 1.1, 0x3f783b], [-38, -16.5, 0.95, 0x4d8a42], [-14, -16.5, 1.05, 0x457d3e],
+        [-4, -16.5, 1.2, 0x568d4a], [8, -16.5, 1.0, 0x3c7138], [18, -16.5, 1.15, 0x4e8641],
+        [34, -16.5, 1.0, 0x457d3e], [44, -17, 1.1, 0x528d46], [-44, -2, 1.0, 0x488240],
+        [-22, 4, 1.1, 0x3f783b], [-15, 22, 0.95, 0x4f8a45], [-42, 22, 1.15, 0x467f3d],
+        [-29, 29, 1.05, 0x548b48], [18, 4, 0.95, 0x457d3e], [38, 12, 1.1, 0x4b8340],
+        [39, 29, 1.0, 0x3e7539]
+      ];
+      treeCoords.forEach(([x, z, s, c]) => addTree(x, z, s, c));
+
+      // ==================== ANIMATSIYALI 3D DEHQON PERSONAJLARI ====================
+      const farmers = [];
+      function createFarmer(x, z, role, robeColor = 0x36647a) {
+        const g = new THREE.Group();
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a77c, roughness: 0.7 });
+        const robeMat = new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.85 });
+        const hatMat = new THREE.MeshStandardMaterial({ color: 0xf4ecd8, roughness: 0.8 });
+        const beltMat = new THREE.MeshStandardMaterial({ color: 0xc24c3a, roughness: 0.8 });
+
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.35, 8), robeMat);
+        body.position.y = 1.25;
+        body.castShadow = true;
+        g.add(body);
+
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.38, 0.18, 8), beltMat);
+        belt.position.y = 1.08;
+        g.add(belt);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), skinMat);
+        head.position.y = 2.18;
+        head.castShadow = true;
+        g.add(head);
+
+        const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.2, 8), hatMat);
+        hat.position.y = 2.4;
+        g.add(hat);
+
+        const leftArm = new THREE.Group();
+        leftArm.position.set(-0.42, 1.72, 0);
+        const laMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.18), robeMat);
+        laMesh.position.y = -0.32;
+        leftArm.add(laMesh);
+        g.add(leftArm);
+
+        const rightArm = new THREE.Group();
+        rightArm.position.set(0.42, 1.72, 0);
+        const raMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.18), robeMat);
+        raMesh.position.y = -0.32;
+        rightArm.add(raMesh);
+
+        if (role === 'hoe') {
+          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.65, 6), woodMat);
+          handle.position.set(0, -0.5, 0.55);
+          handle.rotation.x = Math.PI / 2.2;
+          rightArm.add(handle);
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.06), stoneMat);
+          blade.position.set(0, -0.62, 1.32);
+          rightArm.add(blade);
+        } else if (role === 'water') {
+          const pitcher = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.45, 8), jarMat);
+          pitcher.position.set(0, -0.65, 0.2);
+          rightArm.add(pitcher);
+        }
+        g.add(rightArm);
+
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x3b352c, roughness: 0.9 });
+        const lLeg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.72, 0.2), legMat);
+        lLeg.position.set(-0.17, 0.36, 0);
+        g.add(lLeg);
+        const rLeg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.72, 0.2), legMat);
+        rLeg.position.set(0.17, 0.36, 0);
+        g.add(rLeg);
+
+        g.position.set(x, 0, z);
+        g.userData = { role, baseX: x, baseZ: z, leftArm, rightArm, lLeg, rLeg, phase: Math.random() * Math.PI * 2 };
+        scene.add(g);
+        farmers.push(g);
+      }
+
+      createFarmer(-30, -24, 'hoe', 0x2c6f73);      // 1-dala: ketmon bilan yer yumshatish
+      createFarmer(-11, -24, 'seed', 0x8f5d32);     // 2-dala: urug‘ ekish
+      createFarmer(-18, -11.5, 'mirob', 0x2c4e75);  // A-1 shlyuz: mirob suv yo‘lini kuzatmoqda
+      createFarmer(-8, 13, 'water', 0x4f7539);      // 3-dala: sug‘orish
+      createFarmer(12, 13.5, 'harvest', 0x9b4b38);  // 4-dala: hosil yig‘ib olish
+      createFarmer(2.5, -4, 'mirob', 0x6b5636);     // A-2 shlyuz: kuzatuvchi
+
+      // ==================== KAMERA VA BOSHQARUV (ORBIT + TOUCH + KEYBOARD) ====================
+      const camCtrl = {
+        target: new THREE.Vector3(0, 1.5, 0),
+        desiredTarget: new THREE.Vector3(0, 1.5, 0),
+        theta: 0.42,
+        phi: 0.96,
+        radius: 68,
+        desiredTheta: 0.42,
+        desiredPhi: 0.96,
+        desiredRadius: 68,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0,
+        keys: {}
+      };
+
+      const cameraPresets = {
+        overview: { target: [0, 1.5, 0], theta: 0.42, phi: 0.96, radius: 68 },
+        top:      { target: [0, 0, -2], theta: 0.0, phi: 0.16, radius: 82 },
+        canal:    { target: [-8, 1.5, -10], theta: -0.95, phi: 1.05, radius: 28 },
+        fields:   { target: [-16, 1.0, -22], theta: 0.35, phi: 0.92, radius: 38 },
+        mill:     { target: [29, 2.5, 21], theta: -0.68, phi: 1.02, radius: 24 },
+        follow:   { target: [-30, 1.5, -10], theta: -1.45, phi: 1.08, radius: 22 }
+      };
+
+      function goToCamera(presetName) {
+        if (presetName === 'follow') {
+          state.followCamera = true;
+          state.followT = 0;
+          showToast('Suv oqimini kuzatish kamerasi faol');
+          return;
+        }
+        state.followCamera = false;
+        const p = cameraPresets[presetName];
+        if (!p) return;
+        camCtrl.desiredTarget.set(p.target[0], p.target[1], p.target[2]);
+        camCtrl.desiredTheta = p.theta;
+        camCtrl.desiredPhi = p.phi;
+        camCtrl.desiredRadius = p.radius;
+      }
+
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) return;
+        camCtrl.isDragging = true;
+        camCtrl.lastX = e.clientX;
+        camCtrl.lastY = e.clientY;
+        state.followCamera = false;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (camCtrl.isDragging) {
+          const dx = e.clientX - camCtrl.lastX;
+          const dy = e.clientY - camCtrl.lastY;
+          camCtrl.desiredTheta -= dx * 0.0065;
+          camCtrl.desiredPhi = Math.max(0.14, Math.min(1.42, camCtrl.desiredPhi - dy * 0.006));
+          camCtrl.lastX = e.clientX;
+          camCtrl.lastY = e.clientY;
+        }
+        handleHover(e.clientX, e.clientY);
+      });
+      window.addEventListener('pointerup', () => { camCtrl.isDragging = false; });
+
+      dom.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.followCamera = false;
+        camCtrl.desiredRadius = Math.max(14, Math.min(115, camCtrl.desiredRadius + e.deltaY * 0.05));
+      }, { passive: false });
+
+      dom.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          camCtrl.pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+      dom.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && camCtrl.pinchDist > 0) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const d = Math.hypot(dx, dy);
+          camCtrl.desiredRadius = Math.max(14, Math.min(115, camCtrl.desiredRadius - (d - camCtrl.pinchDist) * 0.14));
+          camCtrl.pinchDist = d;
+        }
+      }, { passive: true });
+
+      window.addEventListener('keydown', (e) => { camCtrl.keys[e.key.toLowerCase()] = true; });
+      window.addEventListener('keyup', (e) => { camCtrl.keys[e.key.toLowerCase()] = false; });
+
+      // Raycaster (bosish va hover)
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      function getHit(clientX, clientY) {
+        const rect = dom.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(clickableObjects, false);
+        return hits.length > 0 ? hits[0].object : null;
+      }
+
+      function handleHover(clientX, clientY) {
+        if (camCtrl.isDragging) { hoverTooltip.classList.add('hidden'); return; }
+        const hit = getHit(clientX, clientY);
+        if (hit && hit.userData.label) {
+          hoverTooltip.textContent = hit.userData.label;
+          hoverTooltip.style.left = (clientX + 14) + 'px';
+          hoverTooltip.style.top = (clientY - 28) + 'px';
+          hoverTooltip.classList.remove('hidden');
+          dom.style.cursor = 'pointer';
+        } else {
+          hoverTooltip.classList.add('hidden');
+          dom.style.cursor = 'grab';
+        }
+      }
+
+      let clickStartX = 0, clickStartY = 0;
+      dom.addEventListener('mousedown', (e) => { clickStartX = e.clientX; clickStartY = e.clientY; });
+      dom.addEventListener('click', (e) => {
+        if (Math.hypot(e.clientX - clickStartX, e.clientY - clickStartY) > 6) return;
+        const hit = getHit(e.clientX, e.clientY);
+        if (!hit) return;
+        if (hit.userData.type === 'sluice') {
+          selectChannel(hit.userData.channelId);
+          showToast(`${state.channels[hit.userData.channelId].name} tanlandi`);
+        } else if (hit.userData.type === 'info') {
+          showToast(hit.userData.label);
+        }
+      });
+
+      // ==================== INTERAKTIV BOSHQARUV FUNKSIYALARI ====================
+      function selectChannel(id) {
+        state.selectedChannel = id;
+        document.querySelectorAll('.channel-select-btn').forEach(btn => {
+          const active = btn.dataset.channel === id;
+          btn.className = active
+            ? 'channel-select-btn btn-action rounded-lg px-2 py-1.5 text-[11px] font-bold bg-teal-600 text-white border border-teal-300/60'
+            : 'channel-select-btn btn-action rounded-lg px-2 py-1.5 text-[11px] font-bold bg-white/10 text-stone-200 border border-white/15';
+        });
+        updateUI();
+      }
+
+      document.getElementById('btn-start-water').addEventListener('click', () => {
+        state.waterRunning = true;
+        showToast('Suv oqimi boshlandi — Darg‘om kanaliga suv kirdi');
+        updateUI();
+      });
+
+      document.getElementById('btn-stop-water').addEventListener('click', () => {
+        state.waterRunning = false;
+        showToast('Suv oqimi to‘xtatildi');
+        updateUI();
+      });
+
+      document.getElementById('btn-open-channel').addEventListener('click', () => {
+        const ch = state.channels[state.selectedChannel];
+        ch.open = true;
+        showToast(`${ch.code} (${ch.name}) ochildi`);
+        updateUI();
+      });
+
+      document.getElementById('btn-close-channel').addEventListener('click', () => {
+        const ch = state.channels[state.selectedChannel];
+        ch.open = false;
+        showToast(`${ch.code} (${ch.name}) yopildi`);
+        updateUI();
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        state.waterRunning = true;
+        state.flowSpeed = 1.0;
+        document.getElementById('speed-slider').value = '1.0';
+        document.getElementById('speed-val').textContent = '1.0×';
+        state.mainWaterLevel = 0.9;
+        state.channels.shimol.open = true; state.channels.shimol.level = 0.85;
+        state.channels.markaz.open = true; state.channels.markaz.level = 0.78;
+        state.channels.janub.open = false; state.channels.janub.level = 0.08;
+        state.fields.f1.moisture = 0.45;
+        state.fields.f2.moisture = 0.65;
+        state.fields.f3.moisture = 0.55;
+        state.fields.f4.moisture = 0.15;
+        state.pondLevel = 0.18;
+        goToCamera('overview');
+        selectChannel('shimol');
+        showToast('Tizim boshlang‘ich holatga qaytarildi');
+      });
+
+      document.querySelectorAll('.channel-select-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectChannel(btn.dataset.channel));
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        state.flowSpeed = parseFloat(e.target.value);
+        document.getElementById('speed-val').textContent = state.flowSpeed.toFixed(1) + '×';
+      });
+
+      document.getElementById('btn-audio').addEventListener('click', toggleAudio);
+
+      document.getElementById('btn-lighting').addEventListener('click', () => {
+        state.lighting = state.lighting === 'day' ? 'sunset' : 'day';
+        if (state.lighting === 'sunset') {
+          scene.background.setHex(0xe2a87b);
+          scene.fog.color.setHex(0xdcb08e);
+          sunLight.color.setHex(0xffb56b);
+          sunLight.intensity = 1.25;
+          sunLight.position.set(-55, 22, 32);
+          hemiLight.intensity = 0.55;
+          showToast('Shom / quyosh botishi yorug‘ligi');
+        } else {
+          scene.background.setHex(0x9fd0e8);
+          scene.fog.color.setHex(0xbfd8df);
+          sunLight.color.setHex(0xfff1d2);
+          sunLight.intensity = 1.35;
+          sunLight.position.set(48, 62, 34);
+          hemiLight.intensity = 0.85;
+          showToast('Kunduzgi quyoshli yorug‘lik');
+        }
+      });
+
+      // Side panel toggle & tabs
+      const sidePanel = document.getElementById('side-panel');
+      document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+        sidePanel.classList.toggle('hidden');
+      });
+
+      document.querySelectorAll('.panel-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.panel-tab').forEach(t => {
+            t.classList.remove('text-amber-300', 'border-amber-400');
+            t.classList.add('text-stone-300', 'border-transparent');
+          });
+          tab.classList.add('text-amber-300', 'border-amber-400');
+          tab.classList.remove('text-stone-300', 'border-transparent');
+          document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+          document.getElementById('tab-' + tab.dataset.tab).classList.remove('hidden');
+        });
+      });
+
+      document.querySelectorAll('.cam-preset').forEach(btn => {
+        btn.addEventListener('click', () => goToCamera(btn.dataset.cam));
+      });
+
+      // ==================== INTERAKTIV MINIMAP ====================
+      const mapAreas = [
+        { id: 'canal',  label: 'Bosh kanal', x: 10,  y: 76,  w: 280, h: 20, cam: 'canal' },
+        { id: 'f1',     label: '1-dala',     x: 42,  y: 18,  w: 52,  h: 40, cam: 'fields' },
+        { id: 'f2',     label: '2-dala',     x: 104, y: 18,  w: 52,  h: 40, cam: 'fields' },
+        { id: 'f3',     label: '3-dala',     x: 108, y: 122, w: 54,  h: 44, cam: 'fields' },
+        { id: 'f4',     label: '4-dala',     x: 174, y: 122, w: 48,  h: 44, cam: 'fields' },
+        { id: 'village',label: 'Qishloq',    x: 24,  y: 128, w: 64,  h: 54, cam: 'overview' },
+        { id: 'mill',   label: 'Tegirmon',   x: 230, y: 132, w: 52,  h: 48, cam: 'mill' }
+      ];
+
+      function drawMinimap() {
+        mctx.clearRect(0, 0, 300, 220);
+        // Fon
+        mctx.fillStyle = '#3c4937';
+        mctx.fillRect(0, 0, 300, 220);
+        // Tog‘lar
+        mctx.fillStyle = '#6c6556';
+        mctx.fillRect(0, 0, 300, 14);
+
+        // Ariqlar
+        const chColor = (id) => state.channels[id].open && state.waterRunning ? '#39b6d4' : '#d96252';
+        mctx.fillStyle = chColor('shimol');
+        mctx.fillRect(93, 28, 8, 52);
+        mctx.fillStyle = chColor('markaz');
+        mctx.fillRect(156, 94, 8, 62);
+        mctx.fillStyle = chColor('janub');
+        mctx.fillRect(220, 94, 8, 60);
+
+        // Asosiy kanal
+        mctx.fillStyle = state.waterRunning ? '#1ea3c4' : '#657a82';
+        mctx.fillRect(10, 76, 280, 20);
+        mctx.fillStyle = '#e7faff';
+        mctx.font = 'bold 9px Inter, sans-serif';
+        mctx.fillText('ASOSIY KANAL (DARG‘OM)', 86, 89);
+
+        // Dalalar namlik rangi bilan
+        const drawFieldBox = (x, y, w, h, fId, txt) => {
+          const m = state.fields[fId].moisture;
+          const r = Math.round(145 - m * 85);
+          const g = Math.round(115 + m * 68);
+          const b = Math.round(68 + m * 22);
+          mctx.fillStyle = `rgb(${r},${g},${b})`;
+          mctx.fillRect(x, y, w, h);
+          mctx.strokeStyle = 'rgba(255,255,255,0.4)';
+          mctx.strokeRect(x, y, w, h);
+          mctx.fillStyle = '#fff';
+          mctx.font = 'bold 9px Inter, sans-serif';
+          mctx.fillText(txt, x + 5, y + 18);
+          mctx.font = '8px Inter, sans-serif';
+          mctx.fillText(Math.round(m * 100) + '%', x + 5, y + 30);
+        };
+        drawFieldBox(42, 18, 52, 40, 'f1', '1-dala');
+        drawFieldBox(104, 18, 52, 40, 'f2', '2-dala');
+        drawFieldBox(108, 122, 54, 44, 'f3', '3-dala');
+        drawFieldBox(174, 122, 48, 44, 'f4', '4-dala');
+
+        // Qishloq
+        mctx.fillStyle = '#c89b5d';
+        mctx.fillRect(24, 128, 64, 54);
+        mctx.strokeStyle = '#6f5129';
+        mctx.strokeRect(24, 128, 64, 54);
+        mctx.fillStyle = '#24180c';
+        mctx.font = 'bold 9px Inter, sans-serif';
+        mctx.fillText('Qishloq', 36, 158);
+
+        // Tegirmon & Hovuz
+        mctx.fillStyle = state.pondLevel > 0.4 ? '#238fae' : '#657a82';
+        mctx.fillRect(230, 132, 32, 40);
+        mctx.fillStyle = '#b9884e';
+        mctx.fillRect(262, 138, 22, 28);
+        mctx.fillStyle = '#fff';
+        mctx.font = 'bold 8px Inter, sans-serif';
+        mctx.fillText('Tegirmon', 231, 188);
+      }
+
+      minimapCanvas.addEventListener('click', (e) => {
+        const rect = minimapCanvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (300 / rect.width);
+        const y = (e.clientY - rect.top) * (220 / rect.height);
+        for (const a of mapAreas) {
+          if (x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) {
+            goToCamera(a.cam);
+            showToast(`Xarita: ${a.label} ko‘rinishi`);
+            return;
+          }
+        }
+      });
+
+      function updateUI() {
+        hudWater.textContent = state.waterRunning ? 'Oqmoqda' : 'To‘xtatilgan';
+        hudWater.className = 'text-xs font-bold ' + (state.waterRunning ? 'text-emerald-300' : 'text-rose-300');
+
+        const openCount = Object.values(state.channels).filter(c => c.open).length;
+        hudChannels.textContent = `${openCount} / 3`;
+
+        const avgM = Object.values(state.fields).reduce((s, f) => s + f.moisture, 0) / 4;
+        hudPct.textContent = Math.round(avgM * 100) + '%';
+
+        const millActive = state.waterRunning && state.channels.janub.open && state.pondLevel > 0.42;
+        hudMill.textContent = millActive ? 'Aylanmoqda' : 'To‘xtagan';
+        hudMill.className = 'text-xs font-bold ' + (millActive ? 'text-amber-300' : 'text-stone-300');
+
+        fieldsStatusList.innerHTML = Object.values(state.fields).map(f => {
+          const pct = Math.round(f.moisture * 100);
+          return `
+            <div class="bg-white/5 rounded-lg px-2 py-1.5">
+              <div class="flex justify-between text-[10px] mb-1">
+                <span class="text-stone-200 truncate pr-1">${f.name}</span>
+                <span class="font-bold text-amber-200">${pct}%</span>
+              </div>
+              <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ==================== ASOSIY ANIMATSIYA TSIKLI ====================
+      const clock = new THREE.Clock();
+      let uiTick = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+        const speed = state.flowSpeed;
+
+        // 1. Suv oqimi va namlik fizikasi
+        const targetMain = state.waterRunning ? 1.0 : 0.05;
+        state.mainWaterLevel += (targetMain - state.mainWaterLevel) * Math.min(1, dt * 1.6);
+        mainWater.scale.y = Math.max(0.05, state.mainWaterLevel);
+        mainWater.position.y = 0.12 + 0.34 * state.mainWaterLevel;
+
+        if (state.waterRunning) {
+          mainWaterTex.offset.x -= dt * 0.42 * speed;
+        }
+
+        // Oqim strelka/ko‘pik zarralari
+        flowParticles.forEach(p => {
+          if (state.waterRunning) {
+            p.position.x += p.userData.speed * speed * dt;
+            if (p.position.x > 57) p.position.x = -57;
+            p.visible = state.mainWaterLevel > 0.25;
+            p.position.y = 0.18 + 0.65 * state.mainWaterLevel;
+          } else {
+            p.visible = false;
+          }
+        });
+
+        // Kichik ariqlar & Shlyuzlar
+        Object.keys(state.channels).forEach(id => {
+          const ch = state.channels[id];
+          const vis = sluiceVisuals[id];
+          const br = branchVisuals[id];
+
+          const targetGateY = ch.open ? 2.15 : 0.78;
+          vis.gateBoard.position.y += (targetGateY - vis.gateBoard.position.y) * Math.min(1, dt * 5);
+
+          vis.beaconMat.color.setHex(ch.open ? 0x22c55e : 0xe05246);
+          vis.beaconMat.emissive.setHex(ch.open ? 0x16a34a : 0xaa2a20);
+          vis.beacon.rotation.y += dt * 1.6;
+          vis.ring.visible = (state.selectedChannel === id);
+          if (vis.ring.visible) {
+            vis.ring.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.06);
+          }
+
+          const branchTarget = (state.waterRunning && ch.open && state.mainWaterLevel > 0.35) ? 1.0 : 0.02;
+          ch.level += (branchTarget - ch.level) * Math.min(1, dt * 1.25);
+          br.mesh.scale.y = Math.max(0.02, ch.level);
+          br.mesh.position.y = 0.08 + 0.24 * ch.level;
+
+          if (ch.level > 0.2 && state.waterRunning && ch.open) {
+            br.tex.offset.y -= dt * 0.55 * speed * br.dir;
+          }
+
+          br.particles.forEach(p => {
+            p.visible = ch.level > 0.3 && state.waterRunning && ch.open;
+            if (p.visible) {
+              p.position.z += p.userData.dir * p.userData.speed * speed * dt;
+              const out = p.userData.dir > 0 ? p.position.z > p.userData.zEnd : p.position.z < p.userData.zEnd;
+              if (out) p.position.z = p.userData.zStart;
+              p.position.y = 0.14 + 0.42 * ch.level;
+            }
+          });
+        });
+
+        // Dalalar namligi va rang o‘zgarishi
+        Object.keys(state.fields).forEach(fId => {
+          const f = state.fields[fId];
+          const ch = state.channels[f.channel];
+          const receiving = state.waterRunning && ch.open && ch.level > 0.45;
+          const targetM = receiving ? 1.0 : Math.max(0.05, f.moisture - dt * 0.03);
+          f.moisture += (receiving ? (1.0 - f.moisture) * dt * 0.16 * speed : -dt * 0.022);
+          f.moisture = Math.max(0.05, Math.min(1.0, f.moisture));
+
+          const vis = fieldVisuals[fId];
+          // Quruq och-jigarrang -> nam to‘q-jigarrang
+          vis.soilMat.color.setRGB(
+            0.61 - f.moisture * 0.25,
+            0.47 - f.moisture * 0.16,
+            0.30 - f.moisture * 0.08
+          );
+          vis.waterStrips.forEach(ws => {
+            ws.material.opacity = Math.max(0, (f.moisture - 0.35) * 0.95);
+          });
+          vis.crops.forEach(c => {
+            if (vis.cropType === 'wheat' || vis.cropType === 'barley') {
+              const sY = 0.72 + f.moisture * 0.52;
+              c.scale.y += (sY - c.scale.y) * Math.min(1, dt * 2);
+            }
+          });
+        });
+
+        // Hovuz va Suv tegirmoni
+        const pondTarget = (state.waterRunning && state.channels.janub.open && state.channels.janub.level > 0.5) ? 1.0 : 0.08;
+        state.pondLevel += (pondTarget - state.pondLevel) * Math.min(1, dt * 0.9);
+        pondWater.scale.y = Math.max(0.08, state.pondLevel);
+        pondWater.position.y = 0.12 + 0.32 * state.pondLevel;
+        if (state.waterRunning && state.channels.janub.open) {
+          pondWaterTex.offset.x += dt * 0.16 * speed;
+        }
+
+        const targetMill = (state.waterRunning && state.channels.janub.open && state.pondLevel > 0.42) ? 1.45 * speed : 0;
+        state.millSpeed += (targetMill - state.millSpeed) * Math.min(1, dt * 1.8);
+        wheelPivot.rotation.x += state.millSpeed * dt;
+
+        splashParticles.forEach(s => {
+          s.visible = state.millSpeed > 0.25;
+          if (s.visible) {
+            const p = (elapsed * 3.5 + s.userData.phase) % 1;
+            s.position.y = 0.55 + Math.sin(p * Math.PI) * 1.5;
+            s.position.z = 21 + (p - 0.5) * 2.8;
+          }
+        });
+
+        // Web Audio gain
+        if (state.soundEnabled && waterGain && audioCtx) {
+          const targetVol = state.waterRunning ? 0.11 * speed : 0.0;
+          waterGain.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.2);
+        }
+
+        // Daraxtlar tebranishi
+        swayingTrees.forEach(t => {
+          t.rotation.z = Math.sin(elapsed * 1.1 + t.userData.phase) * t.userData.sway;
+        });
+
+        // Dehqonlar animatsiyasi
+        farmers.forEach(f => {
+          const d = f.userData;
+          const t = elapsed * 2.8 + d.phase;
+          if (d.role === 'hoe') {
+            d.rightArm.rotation.x = -0.8 + Math.sin(t * 1.4) * 0.85;
+            d.leftArm.rotation.x = -0.5 + Math.sin(t * 1.4) * 0.65;
+            f.rotation.x = 0.1 + Math.sin(t * 1.4) * 0.08;
+          } else if (d.role === 'seed') {
+            d.rightArm.rotation.x = -0.6 + Math.sin(t) * 0.55;
+            d.rightArm.rotation.z = Math.sin(t) * 0.45;
+            f.position.z = d.baseZ + Math.sin(elapsed * 0.4 + d.phase) * 2.0;
+          } else if (d.role === 'water') {
+            d.rightArm.rotation.x = -0.75 + Math.sin(t * 0.9) * 0.35;
+            f.position.x = d.baseX + Math.sin(elapsed * 0.35 + d.phase) * 2.4;
+          } else if (d.role === 'harvest') {
+            d.leftArm.rotation.x = -0.85 + Math.sin(t * 1.1) * 0.45;
+            d.rightArm.rotation.x = -0.75 + Math.cos(t * 1.1) * 0.45;
+          } else if (d.role === 'mirob') {
+            f.rotation.y = Math.sin(elapsed * 0.55 + d.phase) * 0.9;
+            d.rightArm.rotation.x = Math.sin(elapsed * 0.9 + d.phase) * 0.25;
+          }
+        });
+
+        // Kamera harakati
+        if (state.followCamera) {
+          state.followT = (state.followT + dt * 0.065 * speed) % 1;
+          const fx = -48 + state.followT * 96;
+          camCtrl.desiredTarget.set(fx, 1.4, -10);
+          camCtrl.desiredTheta = -1.35 + Math.sin(elapsed * 0.25) * 0.25;
+          camCtrl.desiredPhi = 1.08;
+          camCtrl.desiredRadius = 21;
+        } else {
+          const panSpeed = 24 * dt;
+          if (camCtrl.keys['arrowup'] || camCtrl.keys['w']) camCtrl.desiredTarget.z -= panSpeed;
+          if (camCtrl.keys['arrowdown'] || camCtrl.keys['s']) camCtrl.desiredTarget.z += panSpeed;
+          if (camCtrl.keys['arrowleft'] || camCtrl.keys['a']) camCtrl.desiredTarget.x -= panSpeed;
+          if (camCtrl.keys['arrowright'] || camCtrl.keys['d']) camCtrl.desiredTarget.x += panSpeed;
+        }
+
+        const lerpK = Math.min(1, dt * 6);
+        camCtrl.target.lerp(camCtrl.desiredTarget, lerpK);
+        camCtrl.theta += (camCtrl.desiredTheta - camCtrl.theta) * lerpK;
+        camCtrl.phi += (camCtrl.desiredPhi - camCtrl.phi) * lerpK;
+        camCtrl.radius += (camCtrl.desiredRadius - camCtrl.radius) * lerpK;
+
+        camera.position.set(
+          camCtrl.target.x + camCtrl.radius * Math.sin(camCtrl.phi) * Math.sin(camCtrl.theta),
+          camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+          camCtrl.target.z + camCtrl.radius * Math.sin(camCtrl.phi) * Math.cos(camCtrl.theta)
+        );
+        camera.lookAt(camCtrl.target);
+
+        renderer.render(scene, camera);
+
+        uiTick += dt;
+        if (uiTick > 0.22) {
+          uiTick = 0;
+          updateUI();
+          drawMinimap();
+        }
+      }
+
+      // Ekran o‘lchamini moslash
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Ishga tushirish
+      window.addEventListener('load', () => {
+        goToCamera('overview');
+        selectChannel('shimol');
+        updateUI();
+        drawMinimap();
+        setTimeout(() => {
+          loadingScreen.classList.add('hidden');
+          showToast('Xush kelibsiz! Ariq shlyuzlarini bosib suvni boshqaring.');
+        }, 450);
+        animate();
+      });
+    })();
+  </script>
+</body>
+</html>
